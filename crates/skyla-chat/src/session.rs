@@ -99,7 +99,7 @@ impl<'g> Session<'g> {
         self.fresh = false;
 
         let t = Instant::now();
-        let mut logits = self.engine.prefill(&ids)?.to_vec();
+        let mut next = sampler.sample(self.engine.prefill(&ids)?);
         let prefill_ms = t.elapsed().as_secs_f64() * 1e3;
 
         let t = Instant::now();
@@ -108,7 +108,6 @@ impl<'g> Session<'g> {
         let mut tokens = 0;
         self.open_reply = true;
         while tokens < max_tokens {
-            let next = sampler.sample(&logits);
             tokens += 1;
             if self.stops.contains(&next) {
                 self.engine.step(next)?;
@@ -129,7 +128,7 @@ impl<'g> Session<'g> {
                     text.is_empty() || emit(Piece::Text { text, thinking })
                 }
             };
-            logits = self.engine.step(next)?.to_vec();
+            next = sampler.sample(self.engine.step(next)?);
             if !keep_going {
                 break;
             }

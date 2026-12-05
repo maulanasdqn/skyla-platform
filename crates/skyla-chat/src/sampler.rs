@@ -54,24 +54,53 @@ impl Sampler {
         token
     }
 
-    fn penalized(&self, logits: &[f32]) -> Vec<(u32, f32)> {
-        let mut cand: Vec<(u32, f32)> = logits.iter().enumerate().map(|(i, &l)| (i as u32, l)).collect();
+    /// The `top_k` tokens with the highest penalized logits, best first. The
+    /// penalty only lowers a logit, so these are among the top
+    /// `top_k + recent` raw logits, and only that many are kept in one pass.
+    fn candidates(&self, logits: &[f32]) -> Vec<(u32, f32)> {
         let mut seen: Vec<u32> = self.recent.iter().copied().collect();
         seen.sort_unstable();
         seen.dedup();
-        for t in seen {
-            let l = &mut cand[t as usize].1;
-            *l = if *l > 0.0 { *l / self.penalty } else { *l * self.penalty };
+        let k = self.top_k.min(logits.len());
+        let want = (k + seen.len()).min(logits.len());
+        let by_logit = |a: &(u32, f32), b: &(u32, f32)| b.1.total_cmp(&a.1);
+        let mut cand: Vec<(u32, f32)> = Vec::with_capacity(2 * want);
+        let mut floor = f32::NEG_INFINITY;
+        // Most blocks of 16 hold nothing above the floor; their maximum
+        // vectorizes, so they are skipped without a branch per logit.
+        let (blocks, _) = logits.as_chunks::<16>();
+        for (b, block) in blocks.iter().enumerate() {
+            if cand.len() >= want && block.iter().fold(f32::NEG_INFINITY, |m, &l| m.max(l)) <= floor {
+                continue;
+            }
+            for (j, &l) in block.iter().enumerate() {
+                if l > floor || cand.len() < want {
+                    cand.push(((b * 16 + j) as u32, l));
+                    if cand.len() == 2 * want {
+                        cand.select_nth_unstable_by(want - 1, by_logit);
+                        cand.truncate(want);
+                        floor = cand[want - 1].1;
+                    }
+                }
+            }
         }
+        for (i, &l) in logits.iter().enumerate().skip(blocks.len() * 16) {
+            if l > floor || cand.len() < want {
+                cand.push((i as u32, l));
+            }
+        }
+        for (t, l) in &mut cand {
+            if seen.binary_search(t).is_ok() {
+                *l = if *l > 0.0 { *l / self.penalty } else { *l * self.penalty };
+            }
+        }
+        cand.sort_by(by_logit);
+        cand.truncate(k);
         cand
     }
 
     fn pick(&mut self, logits: &[f32]) -> u32 {
-        let mut cand = self.penalized(logits);
-        let k = self.top_k.min(cand.len());
-        cand.select_nth_unstable_by(k - 1, |a, b| b.1.total_cmp(&a.1));
-        cand.truncate(k);
-        cand.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let cand = self.candidates(logits);
 
         let max = cand[0].1;
         let mut probs: Vec<f32> = cand.iter().map(|c| ((c.1 - max) / self.temp).exp()).collect();
@@ -103,4 +132,45 @@ pub fn seed_from_clock() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The penalized logits of the best `top_k` tokens by a full sort.
+    fn reference(s: &Sampler, logits: &[f32]) -> Vec<f32> {
+        let mut cand = logits.to_vec();
+        let mut seen: Vec<u32> = s.recent.iter().copied().collect();
+        seen.sort_unstable();
+        seen.dedup();
+        for t in seen {
+            let l = &mut cand[t as usize];
+            *l = if *l > 0.0 { *l / s.penalty } else { *l * s.penalty };
+        }
+        cand.sort_by(|a, b| b.total_cmp(a));
+        cand.truncate(s.top_k.min(cand.len()));
+        cand
+    }
+
+    #[test]
+    fn candidates_match_a_full_sort() {
+        let mut x = 0x9e37_79b9_7f4a_7c15u64;
+        let mut rand = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        for round in 0..200 {
+            let n = 50 + (rand() % 3000) as usize;
+            let logits: Vec<f32> = (0..n).map(|_| (rand() % 1_000_003) as f32 / 50_000.0 - 10.0).collect();
+            let mut s = Sampler::new(0.8, 1 + (rand() % 64) as usize, 0.9, 1);
+            for _ in 0..(round % REPEAT_WINDOW) {
+                s.recent.push_back((rand() % n as u64) as u32);
+            }
+            let got: Vec<f32> = s.candidates(&logits).iter().map(|c| c.1).collect();
+            assert_eq!(got, reference(&s, &logits), "round {round}");
+        }
+    }
 }
