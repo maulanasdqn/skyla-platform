@@ -74,15 +74,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
-name = "ash"
-version = "0.38.0+1.3.281"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bb44936d800fea8f016d7f2311c6a4f97aebd5dc86f09906139ec848cf3a46f"
-dependencies = [
- "libloading",
-]
-
-[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -665,16 +656,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
-name = "libloading"
-version = "0.8.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
-dependencies = [
- "cfg-if",
- "windows-link",
-]
-
-[[package]]
 name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1075,11 +1056,10 @@ dependencies = [
  "skyla-chat",
  "skyla-engine",
  "skyla-gguf",
+ "skyla-metal",
  "skyla-ref",
  "skyla-server",
- "skyla-shaders",
  "skyla-tok",
- "skyla-vk",
 ]
 
 [[package]]
@@ -1090,8 +1070,6 @@ dependencies = [
  "skyla-gguf",
  "skyla-metal",
  "skyla-ref",
- "skyla-shaders",
- "skyla-vk",
 ]
 
 [[package]]
@@ -1124,7 +1102,6 @@ dependencies = [
  "objc2",
  "objc2-foundation",
  "objc2-metal",
- "skyla-shaders",
 ]
 
 [[package]]
@@ -1154,10 +1131,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "skyla-shaders"
-version = "0.1.0"
-
-[[package]]
 name = "skyla-tok"
 version = "0.1.0"
 dependencies = [
@@ -1171,15 +1144,6 @@ name = "skyla-types"
 version = "0.1.0"
 dependencies = [
  "serde",
-]
-
-[[package]]
-name = "skyla-vk"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "ash",
- "skyla-shaders",
 ]
 
 [[package]]

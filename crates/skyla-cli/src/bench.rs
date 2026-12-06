@@ -1,6 +1,5 @@
-use crate::probe::flags_str;
 use anyhow::Result;
-use skyla_vk::{BufferUsageFlags, Context, MemoryPropertyFlags};
+use skyla_metal::{Buffer, Context};
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -22,69 +21,41 @@ pub fn bandwidth(size: u64, reps: u32) -> Result<()> {
 }
 
 fn gpu(ctx: &Context, size: u64, reps: u32) -> Result<()> {
-    let pipelines = WG_SIZES
-        .iter()
-        .map(|&wg| {
-            ctx.create_pipeline(&skyla_shaders::BANDWIDTH, 2, 4, &[wg])
-                .map(|p| (wg, p))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let max_threads = (WG_SIZES[2] * GROUP_COUNTS[4]) as u64;
-    let dst_type = ctx
-        .find_memory_type(MemoryPropertyFlags::HOST_VISIBLE, MemoryPropertyFlags::empty())
-        .expect("host-visible memory");
-    let dst = ctx.alloc_buffer(max_threads * 4, BufferUsageFlags::STORAGE_BUFFER, dst_type)?;
-    let unusable = MemoryPropertyFlags::LAZILY_ALLOCATED
-        | MemoryPropertyFlags::PROTECTED
-        | MemoryPropertyFlags::DEVICE_COHERENT_AMD
-        | MemoryPropertyFlags::DEVICE_UNCACHED_AMD;
-
-    println!("GPU streaming read, {} MiB per pass", size >> 20);
-    println!(
-        "  {:<4} {:<38} {:>9}  {:>6} {:>7}",
-        "type", "flags", "GB/s", "wg", "groups"
-    );
-    for (ti, t) in ctx.memory_types().iter().enumerate() {
-        let flags = t.property_flags;
-        if flags.is_empty() || flags.intersects(unusable) {
-            continue;
-        }
-        let heap = ctx.memory_heaps()[t.heap_index as usize].size;
-        let bytes = size.min(heap / 2).min(ctx.max_allocation_size) & !0xffff;
-        let src = match ctx.alloc_buffer(bytes, BufferUsageFlags::STORAGE_BUFFER, ti as u32) {
-            Ok(b) => b,
-            Err(e) => {
-                println!("  {ti:<4} {:<38} skipped: {e}", flags_str(flags));
-                continue;
-            }
-        };
-
-        let push = ((bytes / 16) as u32).to_le_bytes();
-        let mut best = (0.0f64, 0u32, 0u32);
-        for (wg, pipe) in &pipelines {
-            pipe.bind_buffers(&[&src, &dst]);
-            for &groups in &GROUP_COUNTS {
-                ctx.time_dispatch(pipe, [groups, 1, 1], &push, 1)?;
-                let ns = median(ctx.time_dispatch(pipe, [groups, 1, 1], &push, reps)?);
-                let gbs = bytes as f64 / ns;
-                if gbs > best.0 {
-                    best = (gbs, *wg, groups);
-                }
+    let bytes = size.min(ctx.max_buffer()) & !0xffff;
+    let src = ctx.alloc_host(bytes)?;
+    let dst = ctx.alloc_host((WG_SIZES[2] * GROUP_COUNTS[4]) as u64 * 4)?;
+    println!("GPU streaming read, {} MiB per pass", bytes >> 20);
+    println!("  {:>9}  {:>6} {:>7}", "GB/s", "wg", "groups");
+    let mut best = (0.0f64, 0u32, 0u32);
+    for &wg in &WG_SIZES {
+        for &groups in &GROUP_COUNTS {
+            let ns = time_read(ctx, &src, &dst, wg, groups, reps)?;
+            let gbs = bytes as f64 / ns;
+            println!("  {gbs:>9.2}  {wg:>6} {groups:>7}");
+            if gbs > best.0 {
+                best = (gbs, wg, groups);
             }
         }
-        let note = match bytes < size {
-            true => format!("  ({} MiB, heap-limited)", bytes >> 20),
-            false => String::new(),
-        };
-        println!(
-            "  {ti:<4} {:<38} {:>9.2}  {:>6} {:>7}{note}",
-            flags_str(flags),
-            best.0,
-            best.1,
-            best.2
-        );
     }
+    println!("best {:.2} GB/s with {} threads x {} groups", best.0, best.1, best.2);
     Ok(())
+}
+
+fn time_read(ctx: &Context, src: &Buffer, dst: &Buffer, wg: u32, groups: u32, reps: u32) -> Result<f64> {
+    let pipeline = ctx.create_pipeline("bandwidth", &[wg])?;
+    pipeline.bind_buffers(&[src, dst]);
+    let push = [(src.size / 16) as u32];
+    let recording = ctx.record(true, |r| {
+        r.dispatch(&pipeline, [groups, 1, 1], &push);
+        r.mark("read");
+    })?;
+    ctx.replay(&recording)?;
+    let mut times = Vec::new();
+    for _ in 0..reps {
+        ctx.replay(&recording)?;
+        times.push(ctx.marks(&recording)?[0].1);
+    }
+    Ok(median(times))
 }
 
 fn cpu(size: u64, reps: u32) {

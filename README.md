@@ -21,7 +21,7 @@ git clone https://github.com/maulanasdqn/skyla-platform.git
                                  v
                     crates/skyla-server  (`skyla serve`, /v1, service token)
                                  |
-                    skyla-kernel engine on the GPU (Metal or Vulkan)
+                    skyla-kernel engine on the GPU (Metal)
 ```
 
 The browser and the mobile apps never talk to the inference service: the API checks the session and the `chat:use` permission, then streams the service's NDJSON back as server-sent events. The iOS app can also run the engine on the phone itself through `skyla-ffi`.
@@ -60,7 +60,7 @@ packages/
 
 ## Getting Started
 
-Requires [moon](https://moonrepo.dev/docs/install) + [proto](https://moonrepo.dev/proto), or Node 24 / pnpm 11 directly, plus Rust and `glslc` for the inference service (see the skyla-kernel README; set `GLSLC` when it is not on `PATH`).
+Requires [moon](https://moonrepo.dev/docs/install) + [proto](https://moonrepo.dev/proto), or Node 24 / pnpm 11 directly, plus Rust for the inference service. The inference service runs only on a Mac with Apple silicon, because skyla-kernel supports only Metal (see the skyla-kernel README).
 
 Requires [moon](https://moonrepo.dev/docs/install) + [proto](https://moonrepo.dev/proto), or Node 24 / pnpm 11 directly. `.prototools` pins every tool, proto included, and `make install` stops with the version to upgrade to when proto is older than the pin.
 
@@ -130,8 +130,8 @@ Both sign in with `POST /api/auth/sign-in/email`, keep the session token from th
 | `skyla ref <model> --tokens <ids>` | Greedy decode with the CPU reference; `--expect <ids>` teacher-forces another engine's output |
 | `skyla tokenize <model> <text>` | Token ids from the model's tokenizer |
 | `skyla gguf-info <model>` | Metadata and tensor summary |
-| `skyla probe` | Vulkan device, features, limits and memory types |
-| `skyla bench-bw` | Read bandwidth of every GPU memory type and of the CPU |
+| `skyla probe` | Metal device, tensor units and buffer limits |
+| `skyla bench-bw` | Read bandwidth of the GPU and of the CPU |
 
 `chat` options:
 
@@ -144,10 +144,7 @@ Both sign in with `POST /api/auth/sign-in/email`, keep the session token from th
 | `--seed` | time | Sampling seed |
 | `--system` | none | System prompt |
 
-Environment: `SKYLA_VALIDATION=1` enables the Khronos validation layer, `SKYLA_DEVICE=<n>`
-selects a device other than the first integrated GPU. On macOS the Vulkan loader is found
-in `/opt/homebrew/lib`, `/usr/local/lib` or `$VULKAN_SDK/lib`; Homebrew's validation layer
-also needs `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`.
+Environment: `SKYLA_NO_TENSOR=1` runs prefill without the Metal 4 tensor units.
 
 ## Version and Health
 

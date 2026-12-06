@@ -29,7 +29,7 @@ impl KvCache {
 }
 
 #[derive(Parser)]
-#[command(name = "skyla", version, about = "Ahead-of-time LLM kernels for one AMD Vega iGPU")]
+#[command(name = "skyla", version, about = "LLM inference on Apple GPUs with Metal")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -37,9 +37,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    #[command(about = "Print the selected Vulkan device, its features, limits and memory types")]
+    #[command(about = "Print the Metal device, its tensor units and its buffer limits")]
     Probe,
-    #[command(about = "Measure streaming-read bandwidth of every GPU memory type and of the CPU")]
+    #[command(about = "Measure the streaming-read bandwidth of the GPU and of the CPU")]
     BenchBw {
         #[arg(long, default_value_t = 512, help = "Bytes read per measurement, in MiB")]
         size_mib: u64,
