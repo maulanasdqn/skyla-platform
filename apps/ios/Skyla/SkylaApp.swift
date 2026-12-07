@@ -6,6 +6,10 @@ struct SkylaApp: App {
     @StateObject private var studio = ImageStudio()
     @StateObject private var account = AccountModel()
 
+    init() {
+        Bench.runIfRequested()
+    }
+
     var body: some Scene {
         WindowGroup {
             TabView {
