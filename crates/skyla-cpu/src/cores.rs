@@ -39,9 +39,13 @@ pub fn pool(threads: Option<usize>) -> Result<()> {
     let mixed = !fast.is_empty() && fast.len() < all;
     let threads = threads.unwrap_or(if mixed { fast.len() } else { all });
     let mut builder = rayon::ThreadPoolBuilder::new().num_threads(threads);
-    if mixed && threads <= fast.len() {
+    if mixed {
         pin(&fast);
+    }
+    if mixed && threads <= fast.len() {
         builder = builder.start_handler(move |i| pin(&fast[i % fast.len()..][..1]));
+    } else if mixed {
+        builder = builder.start_handler(move |_| pin(&(0..all).collect::<Vec<_>>()));
     }
     builder.build_global()?;
     Ok(())
