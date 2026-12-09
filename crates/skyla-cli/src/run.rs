@@ -1,22 +1,48 @@
-use anyhow::Result;
-use skyla_engine::Engine;
+use crate::KvCache;
+use anyhow::{ensure, Result};
+use clap::Args;
+use skyla_engine::{Engine, Speculative};
 use skyla_gguf::Gguf;
 use skyla_ref::{argmax, softmax, Model};
-use std::path::Path;
+use std::path::PathBuf;
 use std::time::Instant;
 
-pub fn run(
-    path: &Path,
-    prompt: &[u32],
+#[derive(Args)]
+pub struct RunArgs {
+    model: PathBuf,
+    #[arg(
+        long,
+        value_delimiter = ',',
+        required = true,
+        help = "Prompt as comma-separated token ids"
+    )]
+    tokens: Vec<u32>,
+    #[arg(short, default_value_t = 32, help = "Tokens to generate")]
     n: usize,
-    kv: (usize, skyla_engine::KvPrecision),
+    #[arg(long, default_value_t = 2048, help = "Maximum context length (KV cache size)")]
+    ctx: usize,
+    #[arg(long, value_enum, default_value_t = KvCache::V8, help = "KV cache precision (v8: f16 keys, q8 values)")]
+    kv: KvCache,
+    #[arg(long, help = "Run the CPU reference in lockstep and compare logits every step")]
     check: bool,
+    #[arg(long, help = "Time every stage of the last decode step with GPU timestamps")]
     profile: bool,
+    #[arg(
+        long,
+        help = "Run the prompt once before timing, as llama-bench and mlx_lm.benchmark do"
+    )]
     warmup: bool,
-) -> Result<()> {
-    let g = Gguf::open(path)?;
+    #[arg(long, help = "A small model with the same vocabulary, for speculative decoding")]
+    draft: Option<PathBuf>,
+    #[arg(long, default_value_t = 4, help = "Draft tokens for each verify step")]
+    draft_tokens: usize,
+}
+
+pub fn run(args: RunArgs) -> Result<()> {
+    let (prompt, n) = (args.tokens.as_slice(), args.n);
+    let g = Gguf::open(&args.model)?;
     let t = Instant::now();
-    let mut engine = Engine::new(&g, kv.0, kv.1, profile)?;
+    let mut engine = Engine::new(&g, args.ctx, args.kv.precision(), args.profile)?;
     println!(
         "{} | {} MiB of packed weights in {} buffers | loaded in {:.2?}",
         engine.device_name(),
@@ -24,15 +50,26 @@ pub fn run(
         engine.weight_buffers(),
         t.elapsed()
     );
-    if warmup {
+    if args.warmup {
         engine.prefill(prompt)?;
         engine.reset();
     }
-    match check {
+    if let Some(path) = &args.draft {
+        ensure!(!args.check, "--check does not support --draft");
+        let dg = Gguf::open(path)?;
+        let mut draft = Engine::new(&dg, args.ctx, args.kv.precision(), false)?;
+        let mut spec = Speculative::new(&mut engine, &mut draft, args.draft_tokens)?;
+        if args.warmup {
+            spec.prefill(prompt)?;
+            spec.step()?;
+        }
+        return speculate(&mut spec, prompt, n);
+    }
+    match args.check {
         true => compare(&g, &mut engine, prompt, n)?,
         false => generate(&mut engine, prompt, n)?,
     }
-    if profile {
+    if args.profile {
         print_profile(&engine, true)?;
         print_profile(&engine, false)?;
     }
@@ -82,6 +119,40 @@ fn generate(engine: &mut Engine, prompt: &[u32], n: usize) -> Result<()> {
         prompt.len() as f64 / prefill.as_secs_f64(),
         n - 1,
         (n - 1) as f64 / decode.as_secs_f64()
+    );
+    Ok(())
+}
+
+fn speculate(spec: &mut Speculative, prompt: &[u32], n: usize) -> Result<()> {
+    let t = Instant::now();
+    let mut out = vec![spec.prefill(prompt)?];
+    let prefill = t.elapsed();
+    spec.proposed = 0;
+    spec.accepted = 0;
+
+    let t = Instant::now();
+    let mut steps = 0;
+    while out.len() < n {
+        out.extend(spec.step()?);
+        steps += 1;
+    }
+    let decode = t.elapsed();
+    let made = out.len() - 1;
+    out.truncate(n);
+    let list: Vec<String> = out.iter().map(u32::to_string).collect();
+    println!("generated: {}", list.join(","));
+    println!(
+        "prefill {} tok in {:.2?} ({:.1} tok/s) | decode {made} tok at {:.2} tok/s",
+        prompt.len(),
+        prefill,
+        prompt.len() as f64 / prefill.as_secs_f64(),
+        made as f64 / decode.as_secs_f64()
+    );
+    println!(
+        "speculative: {steps} verify steps, {} of {} draft tokens accepted ({:.0}%)",
+        spec.accepted,
+        spec.proposed,
+        100.0 * spec.accepted as f64 / spec.proposed.max(1) as f64
     );
     Ok(())
 }

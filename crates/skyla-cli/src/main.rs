@@ -74,31 +74,7 @@ enum Command {
         expect: Vec<u32>,
     },
     #[command(about = "Greedy-decode on the GPU engine")]
-    Run {
-        model: PathBuf,
-        #[arg(
-            long,
-            value_delimiter = ',',
-            required = true,
-            help = "Prompt as comma-separated token ids"
-        )]
-        tokens: Vec<u32>,
-        #[arg(short, default_value_t = 32, help = "Tokens to generate")]
-        n: usize,
-        #[arg(long, default_value_t = 2048, help = "Maximum context length (KV cache size)")]
-        ctx: usize,
-        #[arg(long, value_enum, default_value_t = KvCache::V8, help = "KV cache precision (v8: f16 keys, q8 values)")]
-        kv: KvCache,
-        #[arg(long, help = "Run the CPU reference in lockstep and compare logits every step")]
-        check: bool,
-        #[arg(long, help = "Time every stage of the last decode step with GPU timestamps")]
-        profile: bool,
-        #[arg(
-            long,
-            help = "Run the prompt once before timing, as llama-bench and mlx_lm.benchmark do"
-        )]
-        warmup: bool,
-    },
+    Run(run::RunArgs),
     #[command(about = "Chat with the model, streaming tokens from the GPU engine")]
     Chat {
         model: PathBuf,
@@ -140,16 +116,7 @@ fn main() -> Result<()> {
             n,
             expect,
         } => reference::run(&model, &tokens, n, &expect),
-        Command::Run {
-            model,
-            tokens,
-            n,
-            ctx,
-            kv,
-            check,
-            profile,
-            warmup,
-        } => run::run(&model, &tokens, n, (ctx, kv.precision()), check, profile, warmup),
+        Command::Run(args) => run::run(args),
         Command::Chat {
             model,
             ctx,
