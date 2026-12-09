@@ -1,3 +1,5 @@
+mod cores;
+
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use skyla_chat::{seed_from_clock, Backend, Cpu, Sampler, Session};
@@ -10,7 +12,11 @@ use std::time::Instant;
 #[derive(Parser)]
 #[command(name = "skyla-cpu", version, about = "LLM chat on the CPU")]
 struct Cli {
-    #[arg(long, global = true, help = "Worker threads (default: one for each core)")]
+    #[arg(
+        long,
+        global = true,
+        help = "Worker threads (default: one for each of the fastest cores, pinned to them)"
+    )]
     threads: Option<usize>,
     #[command(subcommand)]
     command: Command,
@@ -48,9 +54,7 @@ enum Command {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    if let Some(threads) = cli.threads {
-        rayon::ThreadPoolBuilder::new().num_threads(threads).build_global()?;
-    }
+    cores::pool(cli.threads)?;
     match cli.command {
         Command::Chat {
             model,

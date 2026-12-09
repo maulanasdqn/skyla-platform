@@ -17,3 +17,6 @@ skyla-chat.workspace = true
 skyla-gguf.workspace = true
 skyla-ref.workspace = true
 skyla-tok.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+libc.workspace = true
