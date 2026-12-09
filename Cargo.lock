@@ -1090,6 +1090,7 @@ name = "skyla-chat"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "rayon",
  "skyla-engine",
  "skyla-gguf",
  "skyla-ref",
@@ -1120,8 +1121,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "rayon",
  "skyla-chat",
  "skyla-gguf",
+ "skyla-ref",
  "skyla-tok",
 ]
 

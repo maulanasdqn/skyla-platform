@@ -76,7 +76,7 @@ impl Backend for Cpu<'_> {
     }
 
     fn device(&self) -> String {
-        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let threads = rayon::current_num_threads();
         match skyla_riscv::available() {
             true => format!("CPU, {threads} threads, RISC-V vector kernels"),
             false => format!("CPU, {threads} threads"),

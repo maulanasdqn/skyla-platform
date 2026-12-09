@@ -43,7 +43,7 @@ crates/
   skyla-server  internal inference service behind the API (`skyla serve`)
   skyla-cli     the `skyla` binary: serve, chat, run, ref, bench, wsp
   skyla-chat    chat sessions: templates, sampling, streaming, on the GPU engine or the CPU
-  skyla-cpu     the `skyla-cpu` binary: chat on the CPU, for Linux and RISC-V boards
+  skyla-cpu     the `skyla-cpu` binary: chat and bench on the CPU, for Linux and RISC-V boards
   skyla-tok     BPE tokenizer read from GGUF metadata
   skyla-types   wire types of the inference service
   skyla-ffi     C interface for the iOS app
