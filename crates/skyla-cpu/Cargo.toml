@@ -1,0 +1,17 @@
+[package]
+name = "skyla-cpu"
+description = "Skyla chat on the CPU, for machines without an Apple GPU, such as RISC-V boards"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "skyla-cpu"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+skyla-chat.workspace = true
+skyla-gguf.workspace = true
+skyla-tok.workspace = true
