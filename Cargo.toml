@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/skyla-chat",
     "crates/skyla-cli",
+    "crates/skyla-cpu",
     "crates/skyla-ffi",
     "crates/skyla-server",
     "crates/skyla-tok",
@@ -36,6 +37,7 @@ skyla-engine = { path = "../skyla-kernel/skyla-engine" }
 skyla-gguf = { path = "../skyla-kernel/skyla-gguf" }
 skyla-metal = { path = "../skyla-kernel/skyla-metal" }
 skyla-ref = { path = "../skyla-kernel/skyla-ref" }
+skyla-riscv = { path = "../skyla-kernel/skyla-riscv" }
 skyla-server = { path = "crates/skyla-server" }
 skyla-tok = { path = "crates/skyla-tok" }
 skyla-types = { path = "crates/skyla-types" }

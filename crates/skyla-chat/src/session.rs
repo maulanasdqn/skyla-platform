@@ -1,7 +1,6 @@
 use crate::template::Template;
-use crate::{Sampler, Utf8Stream};
+use crate::{Backend, Sampler, Utf8Stream};
 use anyhow::{bail, Result};
-use skyla_engine::{Engine, KvPrecision};
 use skyla_gguf::Gguf;
 use skyla_tok::Tokenizer;
 use skyla_types::{Info, Stats};
@@ -14,28 +13,35 @@ pub enum Piece {
 }
 
 pub struct Session<'g> {
-    engine: Engine<'g>,
+    engine: Box<dyn Backend + 'g>,
     tok: &'g Tokenizer,
     model: String,
-    kv: KvPrecision,
     bos: String,
     think: (Option<u32>, Option<u32>),
     template: Template,
     stops: Vec<u32>,
+    kv: String,
     context: usize,
     fresh: bool,
     open_reply: bool,
 }
 
 impl<'g> Session<'g> {
-    pub fn new(g: &'g Gguf, tok: &'g Tokenizer, context: usize, kv: KvPrecision) -> Result<Self> {
-        let engine = Engine::new(g, context, kv, false)?;
+    #[cfg(target_vendor = "apple")]
+    pub fn new(g: &'g Gguf, tok: &'g Tokenizer, context: usize, kv: skyla_engine::KvPrecision) -> Result<Self> {
+        let engine = skyla_engine::Engine::new(g, context, kv, false)?;
+        let mut session = Self::with_backend(g, tok, Box::new(engine), context);
+        session.kv = format!("{kv:?}");
+        Ok(session)
+    }
+
+    pub fn with_backend(g: &'g Gguf, tok: &'g Tokenizer, engine: Box<dyn Backend + 'g>, context: usize) -> Self {
         let template = Template::detect(g);
-        Ok(Self {
+        Self {
+            kv: engine.kv_cache(),
             engine,
             tok,
             model: g.meta_str("general.name").unwrap_or("model").to_string(),
-            kv,
             bos: String::from_utf8_lossy(&tok.decode(tok.bos)).into_owned(),
             think: (tok.id("<think>"), tok.id("</think>")),
             template,
@@ -43,17 +49,17 @@ impl<'g> Session<'g> {
             context,
             fresh: true,
             open_reply: false,
-        })
+        }
     }
 
     pub fn info(&self) -> Info {
         Info {
             model_id: String::new(),
             model: self.model.clone(),
-            device: self.engine.device_name(),
+            device: self.engine.device(),
             context: self.context,
-            kv_cache: format!("{:?}", self.kv),
-            position: self.engine.pos as usize,
+            kv_cache: self.kv.clone(),
+            position: self.engine.pos(),
             loaded: true,
         }
     }
@@ -70,7 +76,7 @@ impl<'g> Session<'g> {
             .turn(&self.bos, self.fresh, self.open_reply, system, user.trim_end());
         prompt.push_str(assistant);
         let ids = self.tok.encode(&prompt)?;
-        if self.engine.pos as usize + ids.len() > self.context {
+        if self.engine.pos() + ids.len() > self.context {
             bail!("the conversation is full ({} tokens); start a new chat", self.context);
         }
         self.engine.prefill(&ids)?;
@@ -91,7 +97,7 @@ impl<'g> Session<'g> {
             .template
             .turn(&self.bos, self.fresh, self.open_reply, system, user.trim_end());
         let ids = self.tok.encode(&prompt)?;
-        let used = self.engine.pos as usize + ids.len();
+        let used = self.engine.pos() + ids.len();
         if used >= self.context {
             bail!("the conversation is full ({} tokens); start a new chat", self.context);
         }
@@ -143,7 +149,7 @@ impl<'g> Session<'g> {
             prefill_ms,
             tokens,
             tokens_per_second: tokens as f64 / t.elapsed().as_secs_f64(),
-            position: self.engine.pos as usize,
+            position: self.engine.pos(),
             context: self.context,
         })
     }
