@@ -77,9 +77,9 @@ impl Backend for Cpu<'_> {
 
     fn device(&self) -> String {
         let threads = rayon::current_num_threads();
-        match skyla_riscv::available() {
-            true => format!("CPU, {threads} threads, RISC-V vector kernels"),
-            false => format!("CPU, {threads} threads"),
+        match skyla_simd::kernels() {
+            Some(kernels) => format!("CPU, {threads} threads, {kernels}"),
+            None => format!("CPU, {threads} threads"),
         }
     }
 

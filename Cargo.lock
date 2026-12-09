@@ -1094,7 +1094,7 @@ dependencies = [
  "skyla-engine",
  "skyla-gguf",
  "skyla-ref",
- "skyla-riscv",
+ "skyla-simd",
  "skyla-tok",
  "skyla-types",
 ]
@@ -1177,15 +1177,7 @@ dependencies = [
  "anyhow",
  "rayon",
  "skyla-gguf",
- "skyla-riscv",
-]
-
-[[package]]
-name = "skyla-riscv"
-version = "0.1.0"
-dependencies = [
- "half",
- "skyla-gguf",
+ "skyla-simd",
 ]
 
 [[package]]
@@ -1204,6 +1196,14 @@ dependencies = [
  "tokio",
  "tower-http",
  "ureq",
+]
+
+[[package]]
+name = "skyla-simd"
+version = "0.1.0"
+dependencies = [
+ "half",
+ "skyla-gguf",
 ]
 
 [[package]]
