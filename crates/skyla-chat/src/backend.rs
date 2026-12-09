@@ -38,6 +38,8 @@ impl Backend for skyla_engine::Engine<'_> {
     }
 }
 
+const PREFILL_CHUNK: usize = 128;
+
 pub struct Cpu<'g> {
     model: Model<'g>,
     logits: Vec<f32>,
@@ -54,8 +56,8 @@ impl<'g> Cpu<'g> {
 
 impl Backend for Cpu<'_> {
     fn prefill(&mut self, tokens: &[u32]) -> Result<&[f32]> {
-        for &t in tokens {
-            self.logits = self.model.forward(t);
+        for chunk in tokens.chunks(PREFILL_CHUNK) {
+            self.logits = self.model.prefill(chunk);
         }
         Ok(&self.logits)
     }
